@@ -58,7 +58,13 @@ def clean_csv(path: Path) -> None:
 
 if __name__ == "__main__":
     data_dir = Path("data")
-    for name in ["dataset_intent.csv", "dataset_macro.csv", "dataset_context.csv"]:
+    for name in [
+        "dataset_macro.csv",
+        "dataset_scope.csv",
+        "dataset_data.csv",
+        "dataset_metodologia.csv",
+        "dataset_calendario.csv",
+    ]:
         p = data_dir / name
         if p.exists():
             clean_csv(p)

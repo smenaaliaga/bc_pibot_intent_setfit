@@ -1,16 +1,9 @@
 from pathlib import Path
 from typing import Dict, Tuple
-import re
 
 import pandas as pd
 
-from src.config.schema import DataConfig
-
-
-_EXCLUDED_TOPIC_REGEX = re.compile(
-    r"\b(?:ipc|inflacion|tpm|tasa\s+de\s+politica\s+monetaria)\b",
-    re.IGNORECASE,
-)
+from src.config.schema import TASKS, DataConfig
 
 
 def _read_and_validate(path: Path, text_col: str, label_col: str) -> pd.DataFrame:
@@ -22,18 +15,13 @@ def _read_and_validate(path: Path, text_col: str, label_col: str) -> pd.DataFram
     df = df[[text_col, label_col]].dropna()
     df[text_col] = df[text_col].astype(str)
     df[label_col] = df[label_col].astype(str)
-    excluded_mask = df[text_col].str.contains(_EXCLUDED_TOPIC_REGEX)
-    if excluded_mask.any():
-        df = df.loc[~excluded_mask].copy()
     return df
 
 
 def load_task_data(data_config: DataConfig) -> Dict[str, pd.DataFrame]:
-    data_dir = data_config.data_dir
     return {
-        "macro": _read_and_validate(data_dir / data_config.macro_file, data_config.text_col, data_config.label_col),
-        "intent": _read_and_validate(data_dir / data_config.intent_file, data_config.text_col, data_config.label_col),
-        "context": _read_and_validate(data_dir / data_config.context_file, data_config.text_col, data_config.label_col),
+        task: _read_and_validate(data_config.task_file(task), data_config.text_col, data_config.label_col)
+        for task in TASKS
     }
 
 

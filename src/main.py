@@ -3,7 +3,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import List
 
-from src.config.schema import DataConfig, TrainConfig
+from src.config.schema import TASKS, DataConfig, TrainConfig, default_task_weights
 from src.data.datasets import split_by_task
 from src.data.io_csv import build_label_maps, load_task_data
 from src.hub.upload import upload_artifacts_to_hf
@@ -20,15 +20,22 @@ from src.utils.seed import seed_everything
 def _build_data_config_from_args(args) -> DataConfig:
     return DataConfig(
         data_dir=Path(args.data_dir),
-        macro_file=args.macro_file,
-        intent_file=args.intent_file,
-        context_file=args.context_file,
         text_col=args.text_col,
         label_col=args.label_col,
         val_size=args.val_size,
         test_size=args.test_size,
         random_state=args.seed,
     )
+
+
+def _parse_task_weights(pairs) -> dict:
+    weights = default_task_weights()
+    for pair in pairs or []:
+        task, sep, value = pair.partition("=")
+        if not sep or task not in TASKS:
+            raise ValueError(f"Invalid --task-weight '{pair}'. Expected TASK=WEIGHT with TASK in {TASKS}")
+        weights[task] = float(value)
+    return weights
 
 
 def _resolve_text_inputs(args) -> List[str]:
@@ -56,9 +63,7 @@ def train_command(args) -> None:
         lr_encoder=args.lr_encoder,
         lr_heads=args.lr_heads,
         weight_decay=args.weight_decay,
-        task_weight_macro=args.task_weight_macro,
-        task_weight_intent=args.task_weight_intent,
-        task_weight_context=args.task_weight_context,
+        task_weights=_parse_task_weights(args.task_weight),
         device=args.device,
         output_dir=Path(args.output_dir),
         seed=args.seed,
@@ -193,9 +198,6 @@ def build_parser() -> argparse.ArgumentParser:
 
     train_parser = subparsers.add_parser("train")
     train_parser.add_argument("--data-dir", default="data")
-    train_parser.add_argument("--macro-file", default="dataset_macro.csv")
-    train_parser.add_argument("--intent-file", default="dataset_intent.csv")
-    train_parser.add_argument("--context-file", default="dataset_context.csv")
     train_parser.add_argument("--text-col", default="text")
     train_parser.add_argument("--label-col", default="label")
     train_parser.add_argument("--output-dir", default="models/artifacts")
@@ -206,9 +208,12 @@ def build_parser() -> argparse.ArgumentParser:
     train_parser.add_argument("--lr-encoder", type=float, default=2e-5)
     train_parser.add_argument("--lr-heads", type=float, default=1e-3)
     train_parser.add_argument("--weight-decay", type=float, default=0.01)
-    train_parser.add_argument("--task-weight-macro", type=float, default=1.0)
-    train_parser.add_argument("--task-weight-intent", type=float, default=1.0)
-    train_parser.add_argument("--task-weight-context", type=float, default=1.0)
+    train_parser.add_argument(
+        "--task-weight",
+        action="append",
+        metavar="TASK=WEIGHT",
+        help=f"Repeatable loss weight per task, e.g. --task-weight calendario=2.0. Tasks: {', '.join(TASKS)}",
+    )
     train_parser.add_argument("--val-size", type=float, default=0.2)
     train_parser.add_argument("--test-size", type=float, default=0.1)
     train_parser.add_argument("--seed", type=int, default=42)
@@ -220,9 +225,6 @@ def build_parser() -> argparse.ArgumentParser:
     evaluate_parser = subparsers.add_parser("evaluate")
     evaluate_parser.add_argument("--artifact-dir", default="models/artifacts")
     evaluate_parser.add_argument("--data-dir", default="data")
-    evaluate_parser.add_argument("--macro-file", default="dataset_macro.csv")
-    evaluate_parser.add_argument("--intent-file", default="dataset_intent.csv")
-    evaluate_parser.add_argument("--context-file", default="dataset_context.csv")
     evaluate_parser.add_argument("--text-col", default="text")
     evaluate_parser.add_argument("--label-col", default="label")
     evaluate_parser.add_argument("--val-size", type=float, default=0.2)

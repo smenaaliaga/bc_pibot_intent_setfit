@@ -35,6 +35,5 @@ def qa_loop(encoder, multitask_model, id2label, device: str = "cpu", top_k: int 
 
         print("-" * 48)
         print(f"text: {text}")
-        _print_task("macro", output["macro"])
-        _print_task("intent", output["intent"])
-        _print_task("context", output["context"])
+        for task_name, task_output in output.items():
+            _print_task(task_name, task_output)

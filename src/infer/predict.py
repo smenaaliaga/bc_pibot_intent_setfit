@@ -28,7 +28,7 @@ def predict_all_tasks_detailed(
     results: Dict[str, Dict[str, object]] = {}
 
     with torch.no_grad():
-        for task_name in ("macro", "intent", "context"):
+        for task_name in id2label:
             logits = multitask_model(task_name, embedding)
             probs = torch.softmax(logits, dim=-1)[0]
             ranked = _extract_top_k(probs=probs, id2label_task=id2label[task_name], top_k=top_k)

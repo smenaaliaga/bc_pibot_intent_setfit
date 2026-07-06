@@ -79,7 +79,7 @@ class MultiTaskTrainer:
 
             loop = tqdm(range(max_steps), desc=f"Epoch {epoch + 1}/{self.train_config.epochs}")
             for _ in loop:
-                for task_name in ("macro", "intent", "context"):
+                for task_name in loaders:
                     iterator = iterators[task_name]
                     try:
                         texts, labels = next(iterator)

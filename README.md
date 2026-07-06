@@ -1,32 +1,46 @@
 # bc_pibot_intent_setfit
 
-Clasificador multitarea para routing de preguntas macroeconómicas. Usa un **encoder compartido** con **3 cabezas clasificadoras** independientes entrenadas de forma conjunta.
+Clasificador multitarea para routing de preguntas macroeconómicas. Usa un **encoder compartido** con **5 cabezas clasificadoras binarias** independientes entrenadas de forma conjunta.
 
 ## Arquitectura
 
 ```
 Texto → [Encoder multilingual-mpnet-base-v2 (278M params, 768 dim)]
               │
-              ├── macro_cls:   Linear(768,384) → ReLU → Dropout(0.3) → Linear(384,2)   → {1, 0}
-              ├── intent_cls:  Linear(768,384) → ReLU → Dropout(0.3) → Linear(384,3)   → {value, methodology, other}
-              └── context_cls: Linear(768,384) → ReLU → Dropout(0.3) → Linear(384,2)   → {standalone, followup}
+              ├── macro_cls:       Linear(768,384) → ReLU → Dropout(0.3) → Linear(384,2) → {1, 0}
+              ├── scope_cls:       Linear(768,384) → ReLU → Dropout(0.3) → Linear(384,2) → {1, 0}
+              ├── data_cls:        Linear(768,384) → ReLU → Dropout(0.3) → Linear(384,2) → {1, 0}
+              ├── metodologia_cls: Linear(768,384) → ReLU → Dropout(0.3) → Linear(384,2) → {1, 0}
+              └── calendario_cls:  Linear(768,384) → ReLU → Dropout(0.3) → Linear(384,2) → {1, 0}
 ```
 
-| Tarea | Clases | Descripción |
-|-------|--------|-------------|
-| `macro` | `1`, `0` | ¿Es una pregunta macroeconómica? |
-| `intent` | `value`, `methodology`, `other` | ¿Pide un dato, una explicación metodológica, o es ambiguo? |
-| `context` | `standalone`, `followup` | ¿La pregunta es independiente o depende de la anterior? |
+| Cabeza | `1` | `0` |
+|--------|-----|-----|
+| `macro` | Pregunta macroeconómica (PIB, IMACEC, IPC, inflación, dólar, TPM…) | Saludos, off-topic |
+| `scope` | Sobre IMACEC o PIB | Otro ámbito macro (inflación, IPC, dólar, desempleo…) |
+| `data` | Pide un dato/valor/cifra | Lo demás |
+| `metodologia` | Pregunta metodológica (qué es, cómo se calcula) | Lo demás |
+| `calendario` | Calendario de publicación (cuándo se publica, próxima fecha) | Lo demás |
+
+Las cabezas son independientes: una misma pregunta activa varias a la vez. Ejemplo: "cuando se publica el ipc" → `macro=1, scope=0, data=0, metodologia=0, calendario=1`.
 
 ## Datasets
 
-En `data/` deben existir 3 CSVs con columnas `text` y `label`:
+En `data/` deben existir 5 CSVs binarios con columnas `text` y `label` (`1`/`0`):
 
 | Archivo | Ejemplos | Distribución |
 |---------|----------|--------------|
-| `dataset_macro.csv` | 794 | 610 macro=1, 184 macro=0 |
-| `dataset_intent.csv` | 1169 | 748 value, 266 methodology, 155 other |
-| `dataset_context.csv` | 1054 | 535 standalone, 519 followup |
+| `dataset_macro.csv` | 2088 | 1923 pos, 165 neg |
+| `dataset_scope.csv` | 1923 | 1660 pos, 263 neg |
+| `dataset_data.csv` | 1734 | 961 pos, 773 neg |
+| `dataset_metodologia.csv` | 1753 | 319 pos, 1434 neg |
+| `dataset_calendario.csv` | 1753 | 154 pos, 1599 neg |
+
+Los CSVs se generan desde los datasets legados (`data/legacy/`) más ejemplos sintéticos con:
+
+```bash
+python scripts/build_datasets.py
+```
 
 ## Instalación
 
@@ -61,9 +75,8 @@ python -m src.main train `
   --lr-encoder 8e-6 `
   --lr-heads 4e-4 `
   --weight-decay 0.05 `
-  --task-weight-macro 1.2 `
-  --task-weight-intent 1.5 `
-  --task-weight-context 0.8 `
+  --task-weight metodologia=1.5 `
+  --task-weight calendario=2.0 `
   --patience 5 `
   --seed 42
 ```
@@ -77,13 +90,13 @@ python -m src.main train `
 | `--lr-encoder` | `2e-5` | Learning rate del encoder |
 | `--lr-heads` | `1e-3` | Learning rate de las cabezas |
 | `--weight-decay` | `0.01` | Regularización L2 |
-| `--task-weight-intent` | `1.0` | Peso de la tarea intent (subir para clases desbalanceadas) |
+| `--task-weight` | `1.0` por tarea | Repetible, formato `TAREA=PESO` (subir para tareas desbalanceadas) |
 | `--patience` | `5` | Épocas sin mejora antes de parar (0 = desactivado) |
 | `--min-delta` | `0.001` | Mejora mínima en val F1 para resetear patience |
 
 ### Early stopping
 
-El trainer monitorea el **promedio de F1-macro** de las 3 tareas sobre validación. Si no mejora en `--patience` épocas consecutivas:
+El trainer monitorea el **promedio de F1-macro** de las 5 tareas sobre validación. Si no mejora en `--patience` épocas consecutivas:
 1. Detiene el entrenamiento
 2. Restaura los pesos del mejor epoch
 
@@ -148,7 +161,7 @@ En `models/artifacts/`:
 
 ```
 encoder/              # Encoder sentence-transformers serializado
-heads.pt              # Pesos de las 3 cabezas clasificadoras
+heads.pt              # Pesos de las 5 cabezas clasificadoras
 label2id.json         # Mapeo label → id por tarea
 id2label.json         # Mapeo id → label por tarea
 train_config.json     # Configuración usada en entrenamiento
