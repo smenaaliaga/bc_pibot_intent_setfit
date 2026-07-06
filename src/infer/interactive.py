@@ -11,4 +11,8 @@ def interactive_loop(encoder, multitask_model, id2label, device: str = "cpu") ->
         if not text:
             continue
         output = predict_all_tasks(text, encoder, multitask_model, id2label, device=device)
-        print(output)
+        rounded = {
+            task: {"label": values["label"], "score": round(float(values["score"]), 2)}
+            for task, values in output.items()
+        }
+        print(rounded)
