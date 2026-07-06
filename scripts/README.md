@@ -14,11 +14,15 @@ pipeline_tag: text-classification
 
 # PIBot Intent Router (Multitarea)
 
-Modelo multitarea para clasificación de texto en español usando un encoder compartido (`sentence-transformers`) y 3 cabezas clasificadoras:
+Modelo multitarea para clasificación de texto en español usando un encoder compartido (`sentence-transformers`) y 5 cabezas clasificadoras binarias (`"1"` / `"0"`):
 
-- `macro`: `"1"` o `"0"`
-- `intent`: `"value"` , `"method"`, `"other"`
-- `context`: `"standalone"` o `"followup"`
+- `macro`: ¿es una pregunta macroeconómica (PIB, IMACEC, IPC, inflación, dólar, TPM…) o un saludo/off-topic?
+- `scope`: ¿es sobre IMACEC o PIB (vs otro ámbito macro como inflación, IPC, dólar)?
+- `data`: ¿pide un dato/valor/cifra?
+- `metodologia`: ¿es una pregunta metodológica (qué es, cómo se calcula)?
+- `calendario`: ¿pregunta por el calendario de publicación (cuándo se publica, próxima fecha)?
+
+Las cabezas son independientes: una misma pregunta puede activar varias a la vez. `scope` solo debe interpretarse cuando `macro=1`.
 
 Este repositorio contiene artefactos de inferencia:
 
@@ -62,7 +66,7 @@ from src.infer.predict import predict_all_tasks
 artifact_dir = Path("RUTA_DESCARGADA_DESDE_SNAPSHOT")
 encoder, multitask_model, _, id2label = load_artifacts(artifact_dir, device="cpu")
 
-text = "quiero pagar mi factura"
+text = "cuando se publica el imacec"
 output = predict_all_tasks(
     text=text,
     encoder=encoder,
@@ -77,9 +81,11 @@ Salida esperada (ejemplo):
 
 ```json
 {
-  "macro": {"label": "1", "score": 0.97},
-  "intent": {"label": "method", "score": 0.92},
-  "context": {"label": "standalone", "score": 0.88}
+  "macro": {"label": "1", "score": 0.99},
+  "scope": {"label": "1", "score": 0.99},
+  "data": {"label": "0", "score": 0.99},
+  "metodologia": {"label": "0", "score": 0.98},
+  "calendario": {"label": "1", "score": 0.99}
 }
 ```
 
@@ -88,11 +94,11 @@ Salida esperada (ejemplo):
 Con este proyecto clonado, también puedes probar:
 
 ```bash
-python -m src.main test --artifact-dir models/artifacts --text "quiero pagar mi factura" --device cpu
+python -m src.main test --artifact-dir models/artifacts --text "cuando se publica el imacec" --device cpu
 ```
 
 ## Notas
 
-- El modelo está diseñado para inferencia de 3 tareas simultáneas.
+- El modelo está diseñado para inferencia de 5 tareas binarias simultáneas.
 - `score` corresponde a la probabilidad de la clase predicha por cada tarea.
 - Para endpoint administrado en HF, se recomienda agregar `handler.py` y `requirements.txt` orientados al entorno de despliegue.
